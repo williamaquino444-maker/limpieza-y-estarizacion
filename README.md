@@ -252,5 +252,6 @@ Documentación de procesos de limpieza para proyectos analíticos.
 --
 Se obtuvo un dataset limpio, consistente y preparado para análisis exploratorio, visualización y generación de indicadores de negocio, conservando el 95,14% de los registros originales y garantizando la trazabilidad de todas las transformaciones realizadas.
 
-Autor: William
- Herramientas: SQL | Google BigQuery | Data Cleaning | Data Quality Analysis
+Autor: William Aquino
+
+Herramientas: SQL | Google BigQuery | Data Cleaning | Data Quality Analysis
