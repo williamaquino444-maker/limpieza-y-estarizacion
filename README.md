@@ -1,7 +1,6 @@
 🧹 Retail Sales Data Cleaning Project (BigQuery)
-
 📌 Descripción del Proyecto
-
+--
 Este proyecto consiste en la limpieza, validación y estandarización de un conjunto de datos de transacciones retail compuesto por 10.000 registros.
 
 El objetivo fue transformar un dataset con problemas de calidad de datos en una fuente confiable para análisis posteriores sobre ventas, comportamiento de productos, métodos de pago y tendencias temporales.
