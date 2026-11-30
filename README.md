@@ -96,12 +96,58 @@ Transaction_Date
 
 ✅ Además, se eliminó el encabezado importado como registro y se generó una copia de respaldo para preservar la tabla original.
 
+```sql
+alter table `portfolioproyect-505419.cleandata.tablaSucia` 
+rename column string_field_0 to Transaction_ID,
+rename column string_field_1 to Item,
+rename column string_field_2 to Quantity,
+rename column string_field_3 to Price_Per_Unit,
+rename column string_field_4 to Total_Spent,
+rename column string_field_5 to Payment_Method,
+rename column string_field_6 to Location,
+rename column string_field_7 to Transaction_Date;
+
+DELETE FROM `portfolioproyect-505419.cleandata.tablaSucia`
+WHERE Transaction_ID = "Transaction_ID";
+
+CREATE OR REPLACE TABLE `portfolioproyect-505419.cleandata.tablaSuciaCopia` AS 
+SELECT *
+FROM `portfolioproyect-505419.cleandata.tablaSucia`;
+
+```
+
 ------
 2. Validación de Identificador Único.
 
 Se verificó que Transaction_ID no presentara duplicados.
 
 Esta validación permitió utilizar cada fila como una transacción única durante todo el proceso de limpieza.
+
+```sql
+SELECT 
+      COUNTIF(Transaction_ID IS NULL OR Transaction_ID IN ("ERROR","UNKNOWN")),
+      COUNTIF(Item IS NULL OR Item IN ("ERROR","UNKNOWN")),
+      COUNTIF(Quantity IS NULL OR Quantity IN ("ERROR","UNKNOWN")),
+      COUNTIF(Price_Per_Unit IS NULL OR Price_Per_Unit IN ("ERROR","UNKNOWN")),
+      COUNTIF(Total_Spent IS NULL OR Total_Spent IN  ("ERROR","UNKNOWN")),
+      COUNTIF(Payment_Method IS NULL OR Payment_Method IN ("ERROR","UNKNOWN")),
+      COUNTIF(Location IS NULL OR Location IN ("ERROR","UNKNOWN")),
+      COUNTIF(Transaction_Date IS NULL OR Transaction_Date IN ("ERROR","UNKNOWN"))
+FROM `portfolioproyect-505419.cleandata.tablaSuciaCopia` ;
+
+SELECT 
+      Transaction_ID,   
+      count(Transaction_ID) as conteo
+FROM `portfolioproyect-505419.cleandata.tablaSuciaCopia`
+group by Transaction_ID
+having conteo > 1;
+
+SELECT 
+      Item,   
+      count(*) as conteo
+FROM `portfolioproyect-505419.cleandata.tablaSuciaCopia`
+GROUP BY Item;
+```
 
 ------------
 3. Recuperación de Variables Numéricas
@@ -125,6 +171,43 @@ Price_Per_Unit = Total_Spent ÷ Quantity
 
 Las imputaciones fueron ejecutadas únicamente cuando existía información suficiente para reconstruir el valor de forma exacta.
 -
+```sql
+SELECT 
+      Quantity,
+      Price_Per_Unit,
+      Total_Spent,
+      COALESCE(SAFE_CAST(Total_Spent as float64), SAFE_MULTIPLY(safe_cast(Quantity as int64), safe_cast(Price_Per_Unit as float64 ))) AS Total_Spent_Cleaned
+FROM `portfolioproyect-505419.cleandata.tablaSuciaCopia`;
+
+SELECT 
+      Quantity,
+      COALESCE(SAFE_CAST(Quantity AS INT64), SAFE_DIVIDE(safe_cast(Total_Spent_Cleaned as FLOAT64), safe_cast(Price_Per_Unit as float64 ))) AS Quantity_Cleaned,
+      Price_Per_Unit,
+      Total_Spent_Cleaned
+FROM `portfolioproyect-505419.cleandata.tablaSuciaCopia`;
+
+SELECT 
+      Quantity_Cleaned,
+      Price_Per_Unit,
+      COALESCE(safe_cast(Price_Per_Unit as float64 ), SAFE_DIVIDE(Total_Spent_Cleaned,Quantity_Cleaned )) AS Price_Per_Unit_Cleaned,
+      Total_Spent_Cleaned
+FROM `portfolioproyect-505419.cleandata.tablaSuciaCopia`;
+
+
+
+
+create or replace table `portfolioproyect-505419.cleandata.tablaSuciaCopia` AS
+SELECT 
+        Transaction_ID,
+        Item,
+        COALESCE(SAFE_CAST(Quantity AS INT64), SAFE_DIVIDE(safe_cast(Total_Spent_Cleaned as FLOAT64),
+        COALESCE(safe_cast(Price_Per_Unit as float64 ), SAFE_DIVIDE(Total_Spent_Cleaned,Quantity_Cleaned )) AS Price_Per_Unit_Cleaned,
+        COALESCE(SAFE_CAST(Total_Spent as float64), SAFE_MULTIPLY(safe_cast(Quantity as int64), safe_cast(Price_Per_Unit as float64 ))) AS Total_Spent_Cleaned,
+        Payment_Method,
+        Location,
+        Transaction_Date
+FROM `portfolioproyect-505419.cleandata.tablaSuciaCopia`;
+```
 ----------
 4. Recuperación de Productos
 
@@ -152,6 +235,56 @@ Cookie	1.0
 
 Se evitó imputar productos cuando varios artículos compartían el mismo precio para no introducir clasificaciones erróneas y por eso se creo un nuevo clasificado donde reune los  nulos identificandolo con el valor unitario.
 --
+```sql
+with tablaPrecio as 
+(
+SELECT 
+      any_value(Item) AS ItemR,
+      Price_Per_Unit_Cleaned AS PRECIO
+FROM `portfolioproyect-505419.cleandata.tablaSuciaCopia`
+where Item in ("Coffee","Cookie","Salad","Tea") and
+      Price_Per_Unit_Cleaned is not null
+group by Item, Price_Per_Unit_Cleaned
+order by Price_Per_Unit_Cleaned desc
+)
+select 
+        O.Item,
+        R.ItemR,
+        CASE 
+        WHEN O.Item IN ("ERROR","UNKNOWN") THEN R.ItemR
+        WHEN O.Item IS NULL THEN R.ItemR
+        ELSE O.Item
+        END AS Item_cleaned
+from `portfolioproyect-505419.cleandata.tablaSuciaCopia` O
+LEFT JOIN tablaPrecio R ON
+O.Price_Per_Unit_Cleaned = R.PRECIO;
+
+create or replace table `portfolioproyect-505419.cleandata.tablaSuciaCopia` AS
+
+with tablaPrecio as 
+(
+SELECT 
+      any_value(Item) AS ItemR,
+      Price_Per_Unit_Cleaned AS PRECIO
+FROM `portfolioproyect-505419.cleandata.tablaSuciaCopia`
+where Item in ("Coffee","Cookie","Salad","Tea") and
+      Price_Per_Unit_Cleaned is not null
+group by Item, Price_Per_Unit_Cleaned
+order by Price_Per_Unit_Cleaned desc
+)
+select 
+        O.*,
+        CASE 
+        WHEN O.Item IN ("ERROR","UNKNOWN") THEN R.ItemR
+        WHEN O.Item IS NULL THEN R.ItemR
+        ELSE O.Item
+        END AS Item_cleaned
+from `portfolioproyect-505419.cleandata.tablaSuciaCopia` O
+LEFT JOIN tablaPrecio R ON
+O.Price_Per_Unit_Cleaned = R.PRECIO;
+
+```
+
 ----------
 5. Tratamiento de Fechas
 
@@ -180,16 +313,40 @@ Se analizaron posibles patrones con:
 Item
 
 Payment_Method
-Locatio
-n
+
+Location
 
 No se encontraron relaciones que permitieran una imputación fiable, por lo que se decidió eliminar dichos registros para evitar sesgos.
+```sql
+SELECT
+    Payment_Method,
+    COUNT(*) AS cantidad
+FROM `portfolioproyect-505419.cleandata.tablaSuciaCopia`
+WHERE Transaction_Date IS NULL OR Transaction_Date IN ("UNKNOWN", "ERROR")
+GROUP BY Payment_Method
+ORDER BY cantidad DESC;
 
+SELECT
+    Location,
+    COUNT(*) AS cantidad
+FROM `portfolioproyect-505419.cleandata.tablaSuciaCopia`
+WHERE Transaction_Date IS NULL OR Transaction_Date IN ("UNKNOWN", "ERROR")
+GROUP BY Location
+ORDER BY cantidad DESC;
+
+SELECT
+    Item,
+    COUNT(*) AS cantidad
+FROM `portfolioproyect-505419.cleandata.tablaSuciaCopia`
+WHERE Transaction_Date IS NULL OR Transaction_Date IN ("UNKNOWN", "ERROR")
+GROUP BY Item
+ORDER BY cantidad DESC;
+```
 ---------------------------
 6. Estandarización de Variables Categóricas
 
 Los valores nulos de:
-Payment_Method
+Payment_Method y
 Location
 
 
@@ -197,7 +354,25 @@ fueron reemplazados por:
 SIN REGISTRO
 
 permitiendo conservar las transacciones sin alterar la información disponible.
+```sql
+--------------------------------
+CREATE OR REPLACE TABLE `portfolioproyect-505419.cleandata.tablaSuciafinal` AS
+SELECT *
+FROM `portfolioproyect-505419.cleandata.tablaSuciaCopia`
+WHERE SAFE_CAST(Transaction_Date AS DATE) IS NOT NULL;
 
+
+UPDATE  `portfolioproyect-505419.cleandata.tablaSuciafinal` 
+SET Payment_Method = "SIN REGISTRO"
+WHERE Payment_Method IS NULL;
+
+UPDATE  `portfolioproyect-505419.cleandata.tablaSuciafinal` 
+SET Location = "SIN REGISTRO"
+WHERE Location IS NULL;
+
+delete  `portfolioproyect-505419.cleandata.tablaSuciafinal` 
+WHERE Quantity IS NULL OR Price_Per_Unit IS NULL or Total_Spent is null
+```
 -----------------------
 📈 Registros Eliminados
 
