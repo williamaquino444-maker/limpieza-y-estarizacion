@@ -430,3 +430,5 @@ Se obtuvo un dataset limpio, consistente y preparado para análisis exploratorio
 Autor: William Aquino
 
 Herramientas: SQL | Google BigQuery | Data Cleaning | Data Quality Analysis
+
+El dataset utilizado es de Kaggle: Cafe Sales - Dirty Data for Cleaning Training
